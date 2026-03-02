@@ -354,19 +354,34 @@ export class ClientCodeParser {
   }
 
   private normalizeUrl(url: string): string {
-    // Remove base URL if present
-    if (this.baseUrl && url.startsWith(this.baseUrl)) {
-      url = url.substring(this.baseUrl.length);
+    // Remove backticks from template literals
+    url = url.replace(/^`|`$/g, '');
+
+    // Replace template variables with :param
+    url = url.replace(/\$\{[^}]+\}/g, ':param');
+
+    // Remove base URL prefix (anything before /api/ or first real path)
+    const apiPathMatch = url.match(/(\/api\/.*)/);
+    if (apiPathMatch) {
+      url = apiPathMatch[1];
+    } else {
+      // Remove :param prefix (e.g. :param/api/users → /api/users)
+      url = url.replace(/^:param/, '');
     }
 
+    // Clean up double slashes
+    url = url.replace(/\/\//g, '/');
+
     // Ensure starts with /
-    if (!url.startsWith('/') && !url.startsWith('http')) {
+    if (!url.startsWith('/')) {
       url = '/' + url;
     }
 
-    // Replace template variables
-    url = url.replace(/\$\{[^}]+\}/g, ':param');
-    url = url.replace(/`[^`]*\$\{[^}]+\}[^`]*`/g, ':param');
+    // Remove query strings
+    url = url.replace(/\?.*$/, '');
+
+    // Remove trailing slash
+    url = url.replace(/\/$/, '');
 
     return url;
   }

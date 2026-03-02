@@ -94,18 +94,30 @@ export class CompatibilityChecker {
         // Try fuzzy matching for potential path changes
         const suggestion = this.findSimilarEndpoint(call, specMap, serverMap);
 
-        issues.push({
-          type: 'removed_endpoint',
-          severity: 'error',
-          endpoint: `${call.method} ${call.url}`,
-          message: `Endpoint '${call.method} ${call.url}' not found in API specification or server routes`,
-          locations: [{
+        // Deduplicate: check if we already reported this endpoint
+        const issueKey = `${call.method}:${normalizedPath}`;
+        const existing = issues.find(i => i.endpoint === `${call.method} ${normalizedPath}`);
+        if (existing) {
+          // Add location to existing issue
+          existing.locations.push({
             file: call.location.file,
             line: call.location.line,
             context: call.location.context
-          }],
-          suggestion: suggestion ? `Did you mean '${suggestion.method} ${suggestion.path}'?` : undefined
-        });
+          });
+        } else {
+          issues.push({
+            type: 'removed_endpoint',
+            severity: 'error',
+            endpoint: `${call.method} ${normalizedPath}`,
+            message: `Endpoint '${call.method} ${normalizedPath}' not found in API specification or server routes`,
+            locations: [{
+              file: call.location.file,
+              line: call.location.line,
+              context: call.location.context
+            }],
+            suggestion: suggestion ? `Did you mean '${suggestion.method} ${suggestion.path}'?` : undefined
+          });
+        }
       }
     }
 
