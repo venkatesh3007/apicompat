@@ -1,0 +1,131 @@
+name: API Contract Check
+
+# Run on pull requests and pushes to main
+on:
+  pull_request:
+    branches: [main, develop]
+  push:
+    branches: [main]
+
+jobs:
+  apicompat:
+    name: API Contract Verification
+    runs-on: ubuntu-latest
+    
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+        with:
+          # Fetch full history for diff comparisons
+          fetch-depth: 0
+        
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '18'
+          cache: 'npm'
+          
+      - name: Install dependencies
+        run: npm ci
+        
+      # Check API contract compatibility
+      - name: Check API contracts
+        run: npx apicompat check --format json --exit-code
+        
+      # Compare against main branch for breaking changes (PRs only)
+      - name: Check for breaking changes
+        if: github.event_name == 'pull_request'
+        run: |
+          echo "Checking for breaking changes against main branch..."
+          npx apicompat diff origin/main HEAD --breaking-only --format json > breaking-changes.json
+          
+      # Comment breaking changes on PR (optional)
+      - name: Comment breaking changes
+        if: github.event_name == 'pull_request'
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const fs = require('fs');
+            const path = 'breaking-changes.json';
+            
+            if (fs.existsSync(path)) {
+              const results = JSON.parse(fs.readFileSync(path, 'utf8'));
+              
+              if (results.breakingChanges && results.breakingChanges.length > 0) {
+                const comment = `## 🚨 API Breaking Changes Detected
+            
+            Found ${results.breakingChanges.length} breaking changes in this PR:
+            
+            ${results.breakingChanges.slice(0, 5).map(change => 
+              `- **${change.type}**: ${change.description}\n  - Path: \`${change.path}\`\n  - Impact: ${change.impact}`
+            ).join('\n\n')}
+            
+            ${results.breakingChanges.length > 5 ? `\n...and ${results.breakingChanges.length - 5} more changes.` : ''}
+            
+            Please review these changes carefully before merging. Consider:
+            - 📝 Updating API documentation
+            - 🔄 Planning a migration strategy  
+            - 📢 Communicating changes to API consumers
+            - 🏷️ Bumping major version number
+            
+            Run \`apicompat diff origin/main HEAD --verbose\` locally for detailed analysis.`;
+            
+                github.rest.issues.createComment({
+                  issue_number: context.issue.number,
+                  owner: context.repo.owner,
+                  repo: context.repo.repo,
+                  body: comment
+                });
+              } else {
+                const comment = `## ✅ No Breaking Changes
+            
+            API contract analysis passed! No breaking changes detected in this PR.
+            
+            Summary:
+            - ✅ All existing endpoints remain compatible
+            - ✅ Response schemas are backward compatible  
+            - ✅ Client code will continue to work
+            
+            Safe to merge from an API compatibility perspective.`;
+            
+                github.rest.issues.createComment({
+                  issue_number: context.issue.number,
+                  owner: context.repo.owner,
+                  repo: context.repo.repo,
+                  body: comment
+                });
+              }
+            }
+            
+      # Update API snapshot for main branch pushes
+      - name: Update API snapshot
+        if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+        run: |
+          echo "Updating API contract baseline..."
+          npx apicompat snapshot update --auto-commit || echo "Snapshot update failed, continuing..."
+          
+      # Archive results as artifacts
+      - name: Upload contract check results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: apicompat-results
+          path: |
+            breaking-changes.json
+            apicompat-report.json
+          retention-days: 30
+          
+      # Generate JUnit report for test results integration
+      - name: Generate test report
+        if: always()
+        run: |
+          npx apicompat check --format junit > apicompat-junit.xml || true
+          
+      - name: Publish test results
+        if: always()
+        uses: dorny/test-reporter@v1
+        with:
+          name: API Contract Tests
+          path: apicompat-junit.xml
+          reporter: java-junit
+          fail-on-error: false

@@ -1,0 +1,202 @@
+openapi: 3.0.3
+info:
+  title: User Management API
+  version: 2.0.0
+  description: API for managing users and their profiles (v2 with breaking changes)
+
+paths:
+  /api/v2/users:  # PATH CHANGE: versioned endpoint
+    get:
+      operationId: getUsers
+      summary: Get all users
+      responses:
+        '200':
+          description: List of users
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/User'
+    post:
+      operationId: createUser
+      summary: Create a new user
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateUserRequest'
+      responses:
+        '201':
+          description: User created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/User'
+
+  /api/v2/users/{id}:  # PATH CHANGE: versioned endpoint
+    get:
+      operationId: getUserById
+      summary: Get user by ID
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string  # TYPE CHANGE: id is now string instead of integer
+      responses:
+        '200':
+          description: User details
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/User'
+        '404':
+          description: User not found
+    put:
+      operationId: updateUser
+      summary: Update user
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string  # TYPE CHANGE: id is now string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateUserRequest'
+      responses:
+        '200':
+          description: User updated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/User'
+    delete:
+      operationId: deleteUser
+      summary: Delete user
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string  # TYPE CHANGE: id is now string
+      responses:
+        '204':
+          description: User deleted
+
+  /api/v2/users/{id}/profile:  # PATH CHANGE: versioned endpoint
+    get:
+      operationId: getUserProfile
+      summary: Get user profile
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string  # TYPE CHANGE: id is now string
+      responses:
+        '200':
+          description: User profile
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserProfile'
+
+  # REMOVED ENDPOINT: /api/users (old v1 endpoints are gone)
+
+components:
+  schemas:
+    User:
+      type: object
+      required:
+        - id
+        - email
+        - fullName  # NEW REQUIRED FIELD: was firstName + lastName, now fullName
+        - username  # NEW REQUIRED FIELD
+      properties:
+        id:
+          type: string  # TYPE CHANGE: was integer, now string
+        email:
+          type: string
+          format: email
+        fullName:
+          type: string  # FIELD RENAME: combines firstName + lastName
+        username:
+          type: string  # NEW FIELD
+        age:
+          type: integer
+          minimum: 0
+        isActive:
+          type: boolean
+          default: true
+        createdAt:
+          type: string
+          format: date-time
+        # REMOVED FIELDS: firstName, lastName
+
+    CreateUserRequest:
+      type: object
+      required:
+        - email
+        - fullName  # CHANGED: was firstName + lastName
+        - username  # NEW REQUIRED FIELD
+      properties:
+        email:
+          type: string
+          format: email
+        fullName:
+          type: string  # FIELD RENAME
+        username:
+          type: string  # NEW REQUIRED FIELD
+        age:
+          type: integer
+          minimum: 0
+        # REMOVED FIELDS: firstName, lastName
+
+    UpdateUserRequest:
+      type: object
+      properties:
+        email:
+          type: string
+          format: email
+        fullName:
+          type: string  # FIELD RENAME
+        username:
+          type: string  # NEW FIELD
+        age:
+          type: integer
+          minimum: 0
+        isActive:
+          type: boolean
+        # REMOVED FIELDS: firstName, lastName
+
+    UserProfile:
+      type: object
+      required:
+        - userId
+        - bio
+        - preferences  # NEW REQUIRED FIELD
+      properties:
+        userId:
+          type: string  # TYPE CHANGE: was integer, now string
+        bio:
+          type: string
+        avatarUrl:
+          type: string
+        website:
+          type: string
+        location:
+          type: string
+        preferences:
+          type: object  # NEW FIELD
+          properties:
+            theme:
+              type: string
+              enum: [light, dark]
+            notifications:
+              type: boolean
